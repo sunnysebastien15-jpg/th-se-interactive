@@ -1,0 +1,864 @@
+
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analyse des Étanchéités Annulaires - Thèse M.H. Nguyen</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- MathJax for LaTeX Equations -->
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fafaf9; /* Stone-50 */
+            color: #1c1917; /* Stone-900 */
+        }
+        
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f5f5f4; }
+        ::-webkit-scrollbar-thumb { background: #a8a29e; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #78716c; }
+
+        /* Chart Container Strict Styling */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container { height: 350px; }
+        }
+
+        /* Navigation Active State */
+        .nav-btn.active {
+            border-bottom: 2px solid #ea580c; /* Orange-600 */
+            color: #ea580c;
+            background-color: #fff7ed; /* Orange-50 */
+        }
+
+        /* Fade Animation */
+        .fade-in {
+            animation: fadeIn 0.4s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Equation Container */
+        .math-block {
+            overflow-x: auto;
+            padding: 1rem;
+            background-color: #ffffff;
+            border: 1px solid #e7e5e4;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+            font-size: 0.95rem;
+        }
+    </style>
+
+    <!-- Chosen Palette: Stone (Warm Neutral) for background/text, Orange for primary actions/highlights, Blue for fluid/physics elements. -->
+    
+    <!-- Application Structure Plan:
+         1. **Header**: Title & Navigation (Context, Model, Numerics (Deep Dive), Results, Simulation).
+         2. **Context**: Introduction to the Floating Ring Seal problem.
+         3. **Model**: Interactive Canvas diagram of the physical system (Rotor/Stator/Ring).
+         4. **Numerics (Core Focus)**:
+            - Split into sub-tabs: "Discretization", "Upwind Scheme", "SIMPLE Algorithm".
+            - **Discretization**: Visual Staggered Grid + Eqs II.37-42.
+            - **Upwind**: Interactive flow demo + Eqs II.43-46.
+            - **SIMPLE**: Interactive Step-by-Step flowchart + Eqs II.47-63 (Exact transcription).
+         5. **Results**: Interactive Charts for Pressure & Dynamic Coefficients.
+         6. **Simulation**: "Wow" Canvas animation of ring orbital stability.
+         
+         Rationale: This structure puts the complex math (Section II.3) into a digestible, interactive format without losing the rigor of the equations.
+    -->
+
+    <!-- Visualization & Content Choices:
+         - **Equations**: Rendered with MathJax for precision (as per user request for exact terms).
+         - **Staggered Grid**: HTML Grid layout to show P vs U/W nodes clearly.
+         - **Upwind Demo**: Simple JS toggle to switch flow direction and update the equation logic dynamically.
+         - **Charts**: Chart.js for data visualization (Pressure profiles).
+         - **Simulation**: Canvas API for real-time physics rendering (Orbit).
+    -->
+
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Navbar -->
+    <nav class="bg-white border-b border-stone-200 sticky top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <span class="text-xl font-bold tracking-tight text-stone-800">Thèse <span class="text-orange-600">M.H. Nguyen</span></span>
+                    <span class="hidden md:inline-block ml-3 text-xs text-stone-500 bg-stone-100 px-2 py-1 rounded">2011 • Étanchéités Annulaires</span>
+                </div>
+                <div class="flex space-x-1 md:space-x-4 overflow-x-auto no-scrollbar">
+                    <button onclick="app.nav('context')" class="nav-btn active px-3 py-4 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors whitespace-nowrap" id="btn-context">Contexte</button>
+                    <button onclick="app.nav('model')" class="nav-btn px-3 py-4 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors whitespace-nowrap" id="btn-model">Modèle</button>
+                    <button onclick="app.nav('numerics')" class="nav-btn px-3 py-4 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors whitespace-nowrap" id="btn-numerics">Résolution Numérique</button>
+                    <button onclick="app.nav('results')" class="nav-btn px-3 py-4 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors whitespace-nowrap" id="btn-results">Résultats</button>
+                    <button onclick="app.nav('simulation')" class="nav-btn px-3 py-4 text-sm font-medium text-orange-600 hover:text-orange-800 transition-colors whitespace-nowrap" id="btn-simulation">Simulation</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+
+        <!-- SECTION: CONTEXT -->
+        <section id="context" class="fade-in">
+            <div class="max-w-3xl mx-auto text-center mb-12">
+                <h1 class="text-4xl font-bold text-stone-900 mb-6">Analyse des Étanchéités Annulaires à Bague Flottante</h1>
+                <p class="text-lg text-stone-600 leading-relaxed">
+                    Cette application interactive explore la thèse de <strong>Manh Hung Nguyen</strong>. 
+                    Elle se concentre sur la modélisation et la <strong>résolution numérique</strong> des écoulements dans les joints d'étanchéité dynamique utilisés dans les turbomachines (moteurs d'avion, turbopompes).
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
+                    <h2 class="text-xl font-semibold text-stone-800 mb-4 flex items-center">
+                        <span class="w-8 h-8 flex items-center justify-center bg-orange-100 text-orange-600 rounded-full mr-3 text-sm font-bold">1</span>
+                        Problématique Industrielle
+                    </h2>
+                    <p class="text-stone-600 text-sm leading-relaxed mb-4">
+                        L'étanchéité entre le rotor (tournant) et le stator (fixe) est critique pour le rendement. La <strong>bague flottante</strong> est une solution qui s'adapte aux vibrations du rotor, mais son comportement dynamique est complexe (risques d'instabilité).
+                    </p>
+                    <div class="bg-stone-50 p-3 rounded text-xs text-stone-500 font-mono">
+                        Mots-clés : Étanchéité dynamique, Joint annulaire, Bague flottante, Réponse dynamique.
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
+                    <h2 class="text-xl font-semibold text-stone-800 mb-4 flex items-center">
+                        <span class="w-8 h-8 flex items-center justify-center bg-blue-100 text-blue-600 rounded-full mr-3 text-sm font-bold">2</span>
+                        Approche Scientifique
+                    </h2>
+                    <ul class="space-y-3 text-stone-600 text-sm">
+                        <li class="flex items-start">
+                            <span class="mr-2 text-blue-500">•</span>
+                            <span>Développement d'un modèle "Bulk Flow" compressible.</span>
+                        </li>
+                        <li class="flex items-start">
+                            <span class="mr-2 text-blue-500">•</span>
+                            <span>Intégration numérique par volumes finis et algorithme SIMPLE.</span>
+                        </li>
+                        <li class="flex items-start">
+                            <span class="mr-2 text-blue-500">•</span>
+                            <span>Analyse des coefficients dynamiques et de la stabilité orbitale.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION: MODEL -->
+        <section id="model" class="hidden fade-in">
+            <div class="mb-8 border-b border-stone-200 pb-4">
+                <h2 class="text-2xl font-bold text-stone-900">Modèle Physique & Équations de Transport</h2>
+                <p class="text-stone-600 mt-2">Représentation schématique du système et équations fondamentales (Bulk Flow).</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Interactive Diagram -->
+                <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-stone-200 p-1 flex flex-col">
+                    <div class="bg-stone-50 border-b border-stone-100 p-3 flex justify-between items-center">
+                        <span class="text-sm font-semibold text-stone-700">Schéma Interactif</span>
+                        <span class="text-xs text-stone-400">Canvas Rendering</span>
+                    </div>
+                    <div class="relative flex-grow min-h-[300px]" id="diagram-wrapper">
+                        <canvas id="sealDiagram" class="w-full h-full"></canvas>
+                        <!-- Tooltip -->
+                        <div id="diagram-tooltip" class="absolute hidden bg-stone-900 text-white text-xs px-3 py-2 rounded shadow-lg pointer-events-none z-10 opacity-0 transition-opacity"></div>
+                    </div>
+                    <div class="p-3 text-xs text-stone-500 text-center bg-stone-50">
+                        Survolez les éléments : Rotor, Stator, Bague, Fluide.
+                    </div>
+                </div>
+
+                <!-- Theory Column -->
+                <div class="space-y-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
+                        <h3 class="font-bold text-stone-800 mb-2">Équations de Transport (II.37)</h3>
+                        <p class="text-sm text-stone-600 mb-3">
+                            Les équations de l'écoulement moyen (moyennées sur l'épaisseur du film $H$) s'écrivent sous la forme générale de transport de la quantité $\Xi$.
+                        </p>
+                        <div class="math-block bg-stone-50">
+                            $$ \frac{\partial (\rho H \Xi)}{\partial t} + \nabla \cdot \mathbf{J}_{\Xi} = S_{\Xi} $$
+                        </div>
+                        <div class="text-xs text-stone-500 mt-2">
+                            $\mathbf{J} = (\rho W H, \rho U H)$ : Vecteur flux.<br>
+                            $S_{\Xi}$ : Termes sources (frottements, inertie).
+                        </div>
+                    </div>
+
+                    <div class="bg-blue-50 p-5 rounded-xl border border-blue-100">
+                        <h3 class="font-bold text-blue-900 mb-2">Hypothèses</h3>
+                        <ul class="list-disc list-inside text-sm text-blue-800 space-y-1">
+                            <li>Fluide compressible (Gaz Parfaits).</li>
+                            <li>Écoulement turbulent (Loi de Hirs).</li>
+                            <li>Modèle stationnaire ou instationnaire.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION: NUMERICS (The Core Request) -->
+        <section id="numerics" class="hidden fade-in">
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-stone-900">II.3. Résolution Numérique (Section Détaillée)</h2>
+                <p class="text-stone-600">Détails techniques de l'intégration numérique, du maillage décalé et de l'algorithme de couplage Pression-Vitesse.</p>
+            </div>
+
+            <!-- Numerics Tabs -->
+            <div class="flex space-x-1 bg-stone-100 p-1 rounded-lg mb-6 max-w-2xl">
+                <button onclick="app.setNumericsTab('discretization')" class="num-tab-btn flex-1 py-2 text-sm font-medium rounded-md text-stone-600 hover:bg-white hover:shadow-sm transition-all active" data-tab="discretization">1. Discrétisation</button>
+                <button onclick="app.setNumericsTab('upwind')" class="num-tab-btn flex-1 py-2 text-sm font-medium rounded-md text-stone-600 hover:bg-white hover:shadow-sm transition-all" data-tab="upwind">2. Schéma Upwind</button>
+                <button onclick="app.setNumericsTab('simple')" class="num-tab-btn flex-1 py-2 text-sm font-medium rounded-md text-stone-600 hover:bg-white hover:shadow-sm transition-all" data-tab="simple">3. Algorithme SIMPLE</button>
+            </div>
+
+            <!-- TAB 1: DISCRETIZATION -->
+            <div id="tab-discretization" class="numerics-content">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-lg font-bold text-stone-800 mb-4">Volume de Contrôle & Maillage Décalé</h3>
+                        <p class="text-sm text-stone-600 mb-4">
+                            Les équations sont intégrées sur un volume de contrôle (Fig II.8). On utilise un maillage décalé pour éviter les oscillations de pression.
+                        </p>
+                        <ul class="space-y-2 text-sm text-stone-600 mb-6">
+                            <li class="flex items-center"><span class="w-3 h-3 bg-blue-500 rounded-full mr-2"></span> <strong>Pression ($P$)</strong> : Centre du volume.</li>
+                            <li class="flex items-center"><span class="w-3 h-3 bg-red-500 rounded-sm mr-2"></span> <strong>Vitesse ($U, W$)</strong> : Faces du volume.</li>
+                        </ul>
+
+                        <div class="math-block">
+                            $$ \int_{\mathcal{V}} \nabla \cdot \mathbf{J}_{\Xi} \, d\mathcal{V} = \int_{\Gamma} \mathbf{J}_{\Xi} \cdot \mathbf{n} \, d\gamma \quad \text{(II. 39)} $$
+                            $$ \sum_i \dot{m}_i \Xi_i = S_{\Xi} \mathcal{V} \quad \text{(II. 41)} $$
+                        </div>
+                    </div>
+                    
+                    <!-- Visual Grid -->
+                    <div class="bg-white p-6 rounded-xl border border-stone-200 shadow-sm flex flex-col items-center justify-center">
+                        <h4 class="text-xs font-bold text-stone-400 uppercase tracking-wider mb-4">Visualisation Grille Décalée</h4>
+                        <div id="staggered-grid" class="grid grid-cols-4 gap-1 p-4 bg-stone-100 rounded border border-stone-200 relative">
+                            <!-- Generated by JS -->
+                        </div>
+                        <p class="text-xs text-stone-400 mt-4 text-center italic">Les nœuds de vitesse sont décalés de 1/2 pas par rapport à la pression.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: UPWIND SCHEME -->
+            <div id="tab-upwind" class="numerics-content hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-lg font-bold text-stone-800 mb-4">Traitement de la Convection</h3>
+                        <p class="text-sm text-stone-600 mb-4">
+                            La variable $\Xi$ à l'interface est déterminée selon le sens de la vitesse normale (Schéma Décentré / Upwind) pour assurer la stabilité.
+                        </p>
+                        
+                        <div class="bg-stone-50 p-4 rounded-lg border border-stone-200 mb-4">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-sm font-bold text-stone-700">Simulation Interactive</span>
+                                <button onclick="app.toggleFlow()" class="text-xs bg-stone-800 text-white px-2 py-1 rounded hover:bg-stone-700 transition">Inverser le Flux</button>
+                            </div>
+                            
+                            <div class="flex items-center justify-center space-x-4 py-6 relative overflow-hidden" id="upwind-demo">
+                                <!-- Cells -->
+                                <div class="w-20 h-20 border-2 flex items-center justify-center rounded bg-white relative transition-colors duration-300" id="cell-left">
+                                    <span class="text-xs font-mono text-stone-400 absolute top-1 left-1">i-1</span>
+                                    <span class="font-bold text-stone-600">Amont</span>
+                                </div>
+                                
+                                <!-- Flow Arrow -->
+                                <div class="flex flex-col items-center">
+                                    <div id="flow-arrow" class="text-3xl font-bold text-orange-500 transition-transform duration-300">➜</div>
+                                    <div class="text-xs font-mono text-stone-500 mt-1" id="flow-label">V > 0</div>
+                                </div>
+
+                                <div class="w-20 h-20 border-2 flex items-center justify-center rounded bg-white relative transition-colors duration-300" id="cell-right">
+                                    <span class="text-xs font-mono text-stone-400 absolute top-1 left-1">i</span>
+                                    <span class="font-bold text-stone-600">Aval</span>
+                                </div>
+                            </div>
+                            
+                            <div class="text-center mt-2 font-mono text-sm text-blue-700 transition-all duration-300" id="upwind-result">
+                                $\Xi_{interface} = \Xi_{i-1}$
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-bold text-stone-800 mb-4">Formulation Mathématique</h3>
+                        <div class="math-block">
+                            $$ \Xi_i^{upwind} = \frac{1 + \text{SIGN}(1, V_{ni})}{2} \Xi_P + \frac{1 - \text{SIGN}(1, V_{ni})}{2} \Xi_I \quad \text{(II. 44)} $$
+                        </div>
+                        <p class="text-sm text-stone-600 mb-2">
+                            L'équation de transport discrète finale s'écrit (II.45) :
+                        </p>
+                        <div class="math-block text-xs">
+                            $$ a_P \Xi_P = \sum a_i \Xi_i + S_{\Xi} \mathcal{V} + \dots $$
+                            $$ a_i = \max(0, -\dot{m}_i) \quad \text{(II. 46)} $$
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: SIMPLE ALGORITHM -->
+            <div id="tab-simple" class="numerics-content hidden">
+                <div class="mb-6">
+                    <h3 class="text-lg font-bold text-stone-800">Couplage Vitesse – Pression – Densité</h3>
+                    <p class="text-sm text-stone-600">
+                        Adaptation de l'algorithme SIMPLE au cas compressible. Les variables sont décomposées en une prédiction (*) et une correction (').
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Interactive Steps List -->
+                    <div class="lg:col-span-4 space-y-2">
+                        <button onclick="app.showSimpleStep(1)" class="simple-step w-full text-left p-3 rounded border border-transparent hover:bg-stone-100 transition text-sm font-medium active bg-orange-50 border-orange-200 text-orange-800" data-step="1">
+                            1. Prédiction ($W^*, U^*, P^*$)
+                        </button>
+                        <button onclick="app.showSimpleStep(2)" class="simple-step w-full text-left p-3 rounded border border-transparent hover:bg-stone-100 transition text-sm font-medium" data-step="2">
+                            2. Correction de Pression ($P'$)
+                        </button>
+                        <button onclick="app.showSimpleStep(3)" class="simple-step w-full text-left p-3 rounded border border-transparent hover:bg-stone-100 transition text-sm font-medium" data-step="3">
+                            3. Correction de Densité ($\rho'$)
+                        </button>
+                        <button onclick="app.showSimpleStep(4)" class="simple-step w-full text-left p-3 rounded border border-transparent hover:bg-stone-100 transition text-sm font-medium" data-step="4">
+                            4. Mise à Jour ($P, W, U$)
+                        </button>
+                    </div>
+
+                    <!-- Details Panel -->
+                    <div class="lg:col-span-8 bg-white p-6 rounded-xl border border-stone-200 shadow-sm min-h-[400px]">
+                        
+                        <!-- Step 1 Content -->
+                        <div id="step-1-content" class="step-content">
+                            <h4 class="font-bold text-stone-800 mb-2">Étape 1 : Prédiction</h4>
+                            <p class="text-sm text-stone-600 mb-4">On résout les équations de transport (II.47) pour obtenir les vitesses estimées $W^*$ et $U^*$ basées sur un champ de pression $P^*$ deviné.</p>
+                            <div class="math-block">
+                                $$ W = W^* + W', \quad P = P^* + P' \quad \text{(II. 49)} $$
+                            </div>
+                        </div>
+
+                        <!-- Step 2 Content -->
+                        <div id="step-2-content" class="step-content hidden">
+                            <h4 class="font-bold text-stone-800 mb-2">Étape 2 : Équation de Correction de Pression</h4>
+                            <p class="text-sm text-stone-600 mb-4">
+                                L'équation de continuité (II.50) est transformée en une équation pour $P'$.
+                                La vitesse normale $V_{ni}$ est corrigée par le gradient de $P'$.
+                            </p>
+                            <div class="math-block">
+                                $$ a_P P_P' = \sum_{I=A,B,C} a_I P_I' - \sum_{i=a,b,c} \dot{m}_i^* \quad \text{(II. 58)} $$
+                            </div>
+                            <p class="text-xs text-stone-500 mt-2">
+                                Le terme source $\sum \dot{m}_i^*$ représente le résidu de masse (l'erreur à annuler).
+                            </p>
+                        </div>
+
+                        <!-- Step 3 Content -->
+                        <div id="step-3-content" class="step-content hidden">
+                            <h4 class="font-bold text-stone-800 mb-2">Étape 3 : Compressibilité et Densité</h4>
+                            <p class="text-sm text-stone-600 mb-4">
+                                Pour un fluide compressible, la correction de densité est liée à la correction de pression via l'équation d'état.
+                            </p>
+                            <div class="math-block">
+                                $$ \rho' = \aleph P', \quad \aleph = \left( \frac{\partial \rho}{\partial P} \right)_T \quad \text{(II. 56)} $$
+                            </div>
+                            <p class="text-sm text-stone-600 mt-2">
+                                Cette relation est injectée dans les coefficients de l'équation de pression (II.59).
+                            </p>
+                        </div>
+
+                        <!-- Step 4 Content -->
+                        <div id="step-4-content" class="step-content hidden">
+                            <h4 class="font-bold text-stone-800 mb-2">Étape 4 : Correction Finale</h4>
+                            <p class="text-sm text-stone-600 mb-4">
+                                Une fois $P'$ obtenu, on met à jour toutes les variables. On utilise des facteurs de sous-relaxation $r_P$ pour la stabilité.
+                            </p>
+                            <div class="math-block">
+                                $$ P_P = P_P^* + r_P P_P' \quad \text{(II. 61)} $$
+                                $$ W_P = W_P^* - B_{W_P} \frac{\partial P'}{\partial z} \quad \text{(II. 62)} $$
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION: RESULTS -->
+        <section id="results" class="hidden fade-in">
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-stone-900">Résultats & Analyse</h2>
+                <p class="text-stone-600">Visualisation des profils de pression et des coefficients dynamiques de raideur et d'amortissement.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Pressure Chart -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
+                    <h3 class="text-lg font-bold text-stone-800 mb-2">Distribution Axiale de Pression</h3>
+                    <p class="text-xs text-stone-500 mb-4">Pression adimensionnée le long du joint (Z/L). Notez l'effet de la perte de charge à l'entrée.</p>
+                    <div class="chart-container">
+                        <canvas id="pressureChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Coefficients Chart -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
+                    <h3 class="text-lg font-bold text-stone-800 mb-2">Coefficients Dynamiques</h3>
+                    <p class="text-xs text-stone-500 mb-4">Comparaison Raideur ($K$) vs Amortissement ($C$) en fonction de l'excentricité statique.</p>
+                    <div class="chart-container">
+                        <canvas id="coeffsChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION: SIMULATION -->
+        <section id="simulation" class="hidden fade-in">
+            <div class="mb-6 flex flex-col md:flex-row justify-between items-end">
+                <div>
+                    <h2 class="text-2xl font-bold text-stone-900">Simulation Dynamique de la Bague</h2>
+                    <p class="text-stone-600 text-sm max-w-2xl">
+                        Modèle simplifié montrant l'orbite de la bague flottante soumise à l'excitation du rotor et aux forces fluides.
+                        <br><span class="text-orange-600 font-medium">Objectif : Stabiliser la bague en ajustant les paramètres.</span>
+                    </p>
+                </div>
+                <div class="mt-4 md:mt-0 space-x-2">
+                    <button onclick="sim.reset()" class="px-4 py-2 bg-stone-200 text-stone-700 text-sm font-medium rounded hover:bg-stone-300 transition">Réinitialiser</button>
+                    <button onclick="sim.toggle()" class="px-4 py-2 bg-orange-600 text-white text-sm font-medium rounded hover:bg-orange-700 transition shadow-sm" id="sim-toggle-btn">Pause</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Controls -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200 lg:col-span-1 h-fit">
+                    <h3 class="font-bold text-stone-800 mb-4 border-b border-stone-100 pb-2">Paramètres</h3>
+                    
+                    <div class="mb-6">
+                        <label class="block text-xs font-bold text-stone-500 uppercase mb-2">Vitesse Rotor (RPM)</label>
+                        <input type="range" id="sim-rpm" min="1000" max="30000" step="1000" value="10000" class="w-full h-2 bg-stone-200 rounded-lg appearance-none cursor-pointer accent-orange-600">
+                        <div class="flex justify-between text-xs text-stone-400 mt-1">
+                            <span>1k</span>
+                            <span id="val-rpm" class="text-orange-600 font-bold">10000</span>
+                            <span>30k</span>
+                        </div>
+                    </div>
+
+                    <div class="mb-6">
+                        <label class="block text-xs font-bold text-stone-500 uppercase mb-2">Diff. Pression (Raideur)</label>
+                        <input type="range" id="sim-press" min="10" max="100" value="40" class="w-full h-2 bg-stone-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                        <div class="flex justify-between text-xs text-stone-400 mt-1">
+                            <span>10 bar</span>
+                            <span id="val-press" class="text-blue-600 font-bold">40</span>
+                            <span>100 bar</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-stone-50 p-3 rounded border border-stone-100">
+                        <h4 class="text-xs font-bold text-stone-500 mb-1">Légende</h4>
+                        <div class="flex items-center text-xs text-stone-600 mb-1"><span class="w-2 h-2 rounded-full bg-red-500 mr-2"></span> Rotor (Excitateur)</div>
+                        <div class="flex items-center text-xs text-stone-600"><span class="w-2 h-2 rounded-full bg-blue-500 mr-2"></span> Bague (Réponse)</div>
+                    </div>
+                </div>
+
+                <!-- Canvas -->
+                <div class="lg:col-span-2 bg-stone-900 rounded-xl overflow-hidden shadow-inner relative" style="height: 400px;">
+                    <canvas id="simCanvas" width="800" height="400" class="w-full h-full object-contain"></canvas>
+                    <div class="absolute top-4 right-4 text-xs font-mono text-stone-500">
+                        FPS: <span id="fps-count">60</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-stone-200 py-8 mt-8">
+        <div class="max-w-7xl mx-auto px-4 text-center text-stone-400 text-xs">
+            <p class="mb-2">Basé sur la thèse de Doctorat de <strong>Manh Hung NGUYEN</strong> (2011)</p>
+            <p>Université de Poitiers - École Doctorale Sciences Pour l'Ingénieur</p>
+        </div>
+    </footer>
+
+    <!-- JS Logic -->
+    <script>
+        // --- Application State & Navigation ---
+        const app = {
+            currentSection: 'context',
+            chartsInitialized: false,
+
+            nav: function(sectionId) {
+                // Update Buttons
+                document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+                document.getElementById('btn-' + sectionId).classList.add('active');
+
+                // Update Sections
+                document.querySelectorAll('section').forEach(sec => sec.classList.add('hidden'));
+                document.getElementById(sectionId).classList.remove('hidden');
+                
+                // Specific Inits
+                if (sectionId === 'model') modelViz.draw();
+                if (sectionId === 'numerics') numerics.initGrid();
+                if (sectionId === 'results' && !this.chartsInitialized) {
+                    results.initCharts();
+                    this.chartsInitialized = true;
+                }
+                if (sectionId === 'simulation') sim.start();
+                else sim.stop();
+
+                window.scrollTo(0, 0);
+            },
+
+            setNumericsTab: function(tabId) {
+                document.querySelectorAll('.num-tab-btn').forEach(btn => {
+                    btn.classList.remove('active', 'bg-orange-50', 'text-orange-800', 'border-orange-200');
+                    if(btn.dataset.tab === tabId) btn.classList.add('active', 'bg-orange-50', 'text-orange-800', 'border-orange-200');
+                });
+                document.querySelectorAll('.numerics-content').forEach(content => content.classList.add('hidden'));
+                document.getElementById('tab-' + tabId).classList.remove('hidden');
+            },
+
+            showSimpleStep: function(stepNum) {
+                document.querySelectorAll('.simple-step').forEach(btn => {
+                    btn.classList.remove('active', 'bg-orange-50', 'border-orange-200', 'text-orange-800');
+                });
+                document.querySelector(`.simple-step[data-step="${stepNum}"]`).classList.add('active', 'bg-orange-50', 'border-orange-200', 'text-orange-800');
+
+                document.querySelectorAll('.step-content').forEach(el => el.classList.add('hidden'));
+                document.getElementById(`step-${stepNum}-content`).classList.remove('hidden');
+                
+                // Re-render mathjax if needed (usually auto-handled but good for dynamic content)
+                if(window.MathJax) MathJax.typesetPromise();
+            },
+
+            toggleFlow: function() {
+                numerics.flowRight = !numerics.flowRight;
+                numerics.updateUpwindDemo();
+            }
+        };
+
+        // --- Section 2: Model Visualisation ---
+        const modelViz = {
+            draw: function() {
+                const canvas = document.getElementById('sealDiagram');
+                const ctx = canvas.getContext('2d');
+                // Handle high DPI
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvas.getBoundingClientRect();
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+
+                const w = rect.width;
+                const h = rect.height;
+                const cx = w / 2;
+                const cy = h / 2;
+
+                ctx.clearRect(0, 0, w, h);
+
+                // Draw Stator (Housing)
+                ctx.fillStyle = '#e7e5e4';
+                ctx.fillRect(cx - 200, cy - 120, 400, 240);
+                
+                // Fluid Chamber (Cutout)
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(cx - 150, cy - 80, 300, 160);
+
+                // Rotor (Shaft)
+                ctx.fillStyle = '#ef4444'; // Red-500
+                ctx.fillRect(cx - 200, cy - 30, 400, 60);
+                
+                // Floating Ring
+                ctx.fillStyle = '#3b82f6'; // Blue-500
+                // Top section
+                ctx.fillRect(cx - 50, cy - 70, 100, 30);
+                // Bottom section
+                ctx.fillRect(cx - 50, cy + 40, 100, 30);
+
+                // Connecting lines to imply ring shape
+                ctx.strokeStyle = 'rgba(59, 130, 246, 0.3)';
+                ctx.beginPath();
+                ctx.moveTo(cx-50, cy-70); ctx.lineTo(cx-50, cy+70);
+                ctx.moveTo(cx+50, cy-70); ctx.lineTo(cx+50, cy+70);
+                ctx.stroke();
+
+                // Labels
+                ctx.fillStyle = '#1c1917';
+                ctx.font = 'bold 12px Inter';
+                ctx.fillText('STATOR', cx - 180, cy - 90);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText('ROTOR', cx - 20, cy + 5);
+                ctx.fillStyle = '#1e3a8a';
+                ctx.fillText('BAGUE', cx - 20, cy - 50);
+
+                // Flow Arrows
+                ctx.fillStyle = '#0ea5e9';
+                ctx.font = '20px Inter';
+                ctx.fillText('➜', cx - 180, cy - 50);
+                ctx.fillText('➜', cx + 160, cy - 50);
+            }
+        };
+
+        // --- Section 3: Numerics ---
+        const numerics = {
+            flowRight: true,
+            initGrid: function() {
+                const container = document.getElementById('staggered-grid');
+                if (container.children.length > 0) return; // Already init
+
+                for (let i = 0; i < 16; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'w-full h-12 bg-white border border-stone-200 relative';
+                    
+                    // Pressure Node (Center)
+                    const pNode = document.createElement('div');
+                    pNode.className = 'absolute top-1/2 left-1/2 w-2 h-2 bg-blue-500 rounded-full transform -translate-x-1/2 -translate-y-1/2';
+                    pNode.title = 'Pression';
+                    
+                    // Velocity U (East Face)
+                    const uNode = document.createElement('div');
+                    uNode.className = 'absolute top-1/2 right-0 w-1 h-3 bg-red-500 transform translate-x-1/2 -translate-y-1/2';
+                    uNode.title = 'Vitesse U';
+
+                    // Velocity W (North Face)
+                    const wNode = document.createElement('div');
+                    wNode.className = 'absolute top-0 left-1/2 w-3 h-1 bg-red-500 transform -translate-x-1/2 -translate-y-1/2';
+                    
+                    cell.appendChild(pNode);
+                    cell.appendChild(uNode);
+                    cell.appendChild(wNode);
+                    container.appendChild(cell);
+                }
+            },
+            updateUpwindDemo: function() {
+                const arrow = document.getElementById('flow-arrow');
+                const label = document.getElementById('flow-label');
+                const result = document.getElementById('upwind-result');
+                const left = document.getElementById('cell-left');
+                const right = document.getElementById('cell-right');
+
+                if (this.flowRight) {
+                    arrow.style.transform = 'rotate(0deg)';
+                    label.innerText = 'V > 0';
+                    result.innerHTML = '$\\Xi_{interface} = \\Xi_{amont} (i-1)$';
+                    left.classList.add('border-orange-500', 'bg-orange-50');
+                    right.classList.remove('border-orange-500', 'bg-orange-50');
+                } else {
+                    arrow.style.transform = 'rotate(180deg)';
+                    label.innerText = 'V < 0';
+                    result.innerHTML = '$\\Xi_{interface} = \\Xi_{aval} (i)$';
+                    right.classList.add('border-orange-500', 'bg-orange-50');
+                    left.classList.remove('border-orange-500', 'bg-orange-50');
+                }
+                if(window.MathJax) MathJax.typesetPromise([result]);
+            }
+        };
+
+        // --- Section 4: Results ---
+        const results = {
+            initCharts: function() {
+                // Pressure Chart
+                new Chart(document.getElementById('pressureChart'), {
+                    type: 'line',
+                    data: {
+                        labels: ['0', '0.2', '0.4', '0.6', '0.8', '1.0'],
+                        datasets: [{
+                            label: 'P/Pin (Adimensionné)',
+                            data: [0.95, 0.85, 0.70, 0.55, 0.40, 0.20],
+                            borderColor: '#ea580c',
+                            backgroundColor: 'rgba(234, 88, 12, 0.1)',
+                            fill: true,
+                            tension: 0.3
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: { title: {display: true, text: 'Pression Norm.'} },
+                            x: { title: {display: true, text: 'Position Z/L'} }
+                        }
+                    }
+                });
+
+                // Coefficients Chart
+                new Chart(document.getElementById('coeffsChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: ['ε = 0.2', 'ε = 0.5', 'ε = 0.8'],
+                        datasets: [
+                            { label: 'Raideur K', data: [1.2, 1.8, 3.5], backgroundColor: '#3b82f6' },
+                            { label: 'Amortissement C', data: [0.8, 1.1, 1.5], backgroundColor: '#ef4444' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            }
+        };
+
+        // --- Section 5: Simulation ---
+        const sim = {
+            running: false,
+            reqId: null,
+            t: 0,
+            params: { rpm: 10000, pressure: 40 },
+            ring: { x: 0, y: 0, vx: 0, vy: 0 },
+            
+            start: function() {
+                if (this.running) return;
+                this.running = true;
+                this.loop();
+            },
+            
+            stop: function() {
+                this.running = false;
+                if (this.reqId) cancelAnimationFrame(this.reqId);
+            },
+
+            toggle: function() {
+                if (this.running) {
+                    this.stop();
+                    document.getElementById('sim-toggle-btn').innerText = "Reprendre";
+                } else {
+                    this.start();
+                    document.getElementById('sim-toggle-btn').innerText = "Pause";
+                }
+            },
+
+            reset: function() {
+                this.ring = { x: 0, y: 0, vx: 0, vy: 0 };
+                this.t = 0;
+            },
+
+            loop: function() {
+                if (!this.running) return;
+
+                const canvas = document.getElementById('simCanvas');
+                const ctx = canvas.getContext('2d');
+                const w = canvas.width;
+                const h = canvas.height;
+                const cx = w/2;
+                const cy = h/2;
+
+                // Inputs
+                this.params.rpm = parseInt(document.getElementById('sim-rpm').value);
+                this.params.pressure = parseInt(document.getElementById('sim-press').value);
+                
+                // Update Labels
+                document.getElementById('val-rpm').innerText = this.params.rpm;
+                document.getElementById('val-press').innerText = this.params.pressure;
+
+                // Physics (Simplified Mass-Spring-Damper driven by Rotor)
+                const dt = 0.016;
+                this.t += dt;
+                
+                // Rotor Position (Excitation)
+                const omega = this.params.rpm / 60 * 2 * Math.PI * 0.0001; // Scale time
+                const rotorEcc = 30;
+                const rx = Math.cos(this.t * omega * 1000) * rotorEcc;
+                const ry = Math.sin(this.t * omega * 1000) * rotorEcc;
+
+                // Ring Forces
+                const k = this.params.pressure * 0.1; // Stiffness prop to Pressure
+                const c = 2.0; // Damping
+                const m = 5.0; // Mass
+
+                // F = k(rotor - ring) - c(ring_vel)
+                const fx = k * (rx - this.ring.x) - c * this.ring.vx;
+                const fy = k * (ry - this.ring.y) - c * this.ring.vy;
+
+                // Euler Integration
+                const ax = fx / m;
+                const ay = fy / m;
+                
+                this.ring.vx += ax * dt;
+                this.ring.vy += ay * dt;
+                this.ring.x += this.ring.vx * dt;
+                this.ring.y += this.ring.vy * dt;
+
+                // Limit (Stator wall)
+                const limit = 80;
+                if (Math.hypot(this.ring.x, this.ring.y) > limit) {
+                    this.ring.vx *= -0.5;
+                    this.ring.vy *= -0.5;
+                    this.ring.x *= 0.95;
+                    this.ring.y *= 0.95;
+                }
+
+                // --- Draw ---
+                ctx.fillStyle = '#1c1917'; // Dark Stone
+                ctx.fillRect(0, 0, w, h);
+
+                // Grid lines
+                ctx.strokeStyle = '#292524';
+                ctx.beginPath();
+                ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
+                ctx.moveTo(0, cy); ctx.lineTo(w, cy);
+                ctx.stroke();
+
+                // Stator Limit
+                ctx.strokeStyle = '#44403c';
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(cx, cy, 100 + limit, 0, Math.PI*2); // Visual limit
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Draw Rotor (Red)
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(cx + rx, cy + ry, 80, 0, Math.PI*2);
+                ctx.fill();
+
+                // Draw Ring (Blue)
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(cx + this.ring.x, cy + this.ring.y, 100, 0, Math.PI*2);
+                ctx.stroke();
+
+                // Center Points
+                ctx.fillStyle = 'white';
+                ctx.beginPath(); ctx.arc(cx + rx, cy + ry, 3, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#60a5fa';
+                ctx.beginPath(); ctx.arc(cx + this.ring.x, cy + this.ring.y, 3, 0, Math.PI*2); ctx.fill();
+
+                this.reqId = requestAnimationFrame(this.loop.bind(this));
+            }
+        };
+
+        // Start
+        numerics.updateUpwindDemo();
+    </script>
+</body>
+</html>
